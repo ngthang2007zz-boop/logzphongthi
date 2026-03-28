@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống thi trực tuyến - Mô phỏng TSA</title>
+    <style>
+        :root {
+            --primary-color: #003366;
+            --secondary-color: #f4f7f9;
+            --text-color: #333;
+            --accent-color: #e74c3c;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            background-color: var(--secondary-color);
+        }
+
+        /* Header */
+        header {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .timer {
+            font-size: 1.5rem;
+            font-weight: bold;
+            background: rgba(255,255,255,0.2);
+            padding: 5px 15px;
+            border-radius: 5px;
+        }
+
+        /* Layout chính */
+        .container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Danh sách câu hỏi bên trái */
+        .sidebar {
+            width: 280px;
+            background: white;
+            border-right: 1px solid #ddd;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .question-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin-top: 15px;
+            overflow-y: auto;
+        }
+
+        .q-net {
+            width: 40px;
+            height: 40px;
+            border: 1px solid #ccc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 0.9rem;
+            border-radius: 4px;
+        }
+
+        .q-net.active { border: 2px solid var(--primary-color); font-weight: bold; }
+        .q-net.answered { background-color: #2ecc71; color: white; border-color: #2ecc71; }
+
+        /* Khu vực câu hỏi */
+        .main-content {
+            flex: 1;
+            padding: 40px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .question-card {
+            background: white;
+            width: 100%;
+            max-width: 800px;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+
+        .question-text {
+            font-size: 1.2rem;
+            margin-bottom: 25px;
+            line-height: 1.6;
+        }
+
+        .options {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .option {
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .option:hover { background-color: #f0f7ff; }
+        .option.selected {
+            background-color: #d1e7ff;
+            border-color: var(--primary-color);
+        }
+
+        /* Nút điều hướng */
+        .navigation {
+            margin-top: 30px;
+            display: flex;
+            gap: 20px;
+        }
+
+        button {
+            padding: 10px 25px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .btn-nav { background: var(--primary-color); color: white; }
+        .btn-submit { background: var(--accent-color); color: white; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div><strong>KỲ THI ĐÁNH GIÁ TƯ DUY (TSA)</strong></div>
+    <div class="timer" id="timer">60:00</div>
+    <div>Thí sinh: <strong>NGUYỄN VĂN A</strong></div>
+</header>
+
+<div class="container">
+    <div class="sidebar">
+        <h3>Danh sách câu hỏi</h3>
+        <div class="question-grid" id="question-grid">
+            </div>
+        <hr style="width:100%; margin: 20px 0;">
+        <button class="btn-submit" onclick="submitExam()">NỘP BÀI</button>
+    </div>
+
+    <div class="main-content">
+        <div class="question-card">
+            <div id="question-content">
+                <div class="question-text" id="q-text">Đang tải câu hỏi...</div>
+                <div class="options" id="q-options"></div>
+            </div>
+        </div>
+
+        <div class="navigation">
+            <button class="btn-nav" onclick="prevQuestion()">Câu trước</button>
+            <button class="btn-nav" onclick="nextQuestion()">Câu sau</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Dữ liệu mẫu
+    const questions = [
+        { id: 1, text: "Câu 1: Đâu là thủ đô của Việt Nam?", options: ["A. TP. HCM", "B. Hà Nội", "C. Đà Nẵng", "D. Huế"], correct: 1 },
+        { id: 2, text: "Câu 2: 1 + 1 bằng mấy?", options: ["A. 1", "B. 2", "C. 3", "D. 4"], correct: 1 },
+        { id: 3, text: "Câu 3: Nguyên tử khối của Oxy là bao nhiêu?", options: ["A. 8", "B. 12", "C. 14", "D. 16"], correct: 3 }
+    ];
+
+    let currentQ = 0;
+    let answers = new Array(questions.length).fill(null);
+
+    // Render danh sách ô câu hỏi bên trái
+    function renderGrid() {
+        const grid = document.getElementById('question-grid');
+        grid.innerHTML = '';
+        questions.forEach((_, index) => {
+            const div = document.createElement('div');
+            div.className = `q-net ${currentQ === index ? 'active' : ''} ${answers[index] !== null ? 'answered' : ''}`;
+            div.innerText = index + 1;
+            div.onclick = () => goToQuestion(index);
+            grid.appendChild(div);
+        });
+    }
+
+    // Hiển thị nội dung câu hỏi
+    function displayQuestion() {
+        const q = questions[currentQ];
+        document.getElementById('q-text').innerText = q.text;
+        const optionsDiv = document.getElementById('q-options');
+        optionsDiv.innerHTML = '';
+
+        q.options.forEach((opt, index) => {
+            const div = document.createElement('div');
+            div.className = `option ${answers[currentQ] === index ? 'selected' : ''}`;
+            div.innerText = opt;
+            div.onclick = () => selectOption(index);
+            optionsDiv.appendChild(div);
+        });
+        renderGrid();
+    }
+
+    function selectOption(index) {
+        answers[currentQ] = index;
+        displayQuestion();
+    }
+
+    function goToQuestion(index) {
+        currentQ = index;
+        displayQuestion();
+    }
+
+    function nextQuestion() {
+        if (currentQ < questions.length - 1) {
+            currentQ++;
+            displayQuestion();
+        }
+    }
+
+    function prevQuestion() {
+        if (currentQ > 0) {
+            currentQ--;
+            displayQuestion();
+        }
+    }
+
+    // Đồng hồ đếm ngược
+    let time = 3600;
+    const timerEl = document.getElementById('timer');
+    setInterval(() => {
+        let m = Math.floor(time / 60);
+        let s = time % 60;
+        timerEl.innerText = `${m}:${s < 10 ? '0' : ''}${s}`;
+        if (time > 0) time--;
+    }, 1000);
+
+    function submitExam() {
+        if(confirm("Bạn có chắc chắn muốn nộp bài?")) {
+            alert("Đã nhận bài thi của bạn!");
+        }
+    }
+
+    // Khởi tạo lần đầu
+    displayQuestion();
+</script>
+
+</body>
+</html>
